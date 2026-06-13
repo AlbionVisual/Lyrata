@@ -85,8 +85,30 @@
 # print(get_text(db, 1))
 
 # ----- AiTextProcessing -----
-from DataBaseAPI import db_api
-from TextToDBParsers import analise_document
+# from DataBaseAPI import db_api
+# from TextToDBParsers import analise_document
 
-db = db_api("F:\Projects\Lyrata\my_database.db")
-analise_document(db, 1, model_name=2)
+# db = db_api("F:\Projects\Lyrata\my_database.db")
+# analise_document(db, 1, model_name=2)
+
+# ------ Real main process -----
+
+import FlaskBlueprints as fb
+import FlaskUtils as ut
+import os
+import atexit
+
+app = fb.create_app()
+
+def saver():
+    with app.app_context():
+        ut.save_settings_json()
+
+with app.app_context():
+    ut.load_settings_json()
+if os.environ.get("WERKZEUG_RUN_MAIN") == "true":
+    atexit.register(saver)
+
+port = app.config.get('port', 5000)
+print(f"Starting server on port {port}...")
+app.run(host='127.0.0.1', port=port, debug=True)

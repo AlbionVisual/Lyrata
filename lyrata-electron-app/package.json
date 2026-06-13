@@ -3,7 +3,7 @@
   "version": "0.2.0",
   "description": "Пользователь, добавив свой текст, читает только выделенную часть текста и сам переносит выделение вперёд/назад нажатиями кнопок. Музыка, также изначально выбранная и настроенная пользователем, проигрывается частями с автоматическим их выбором под настроение выделенной части текста, тем самым повторяя атмосферу книги, а не перебивая её.",
   "private": true,
-  "main": "build/electron.js",
+  "main": "electron.js",
   "dependencies": {
     "@testing-library/dom": "^10.4.1",
     "@testing-library/jest-dom": "^6.6.4",
@@ -23,9 +23,7 @@
   "scripts": {
     "start": "react-scripts start",
     "build": "react-scripts build",
-    "test": "react-scripts test",
-    "eject": "react-scripts eject",
-    "electron-start": "electron .",
+    "electron-start": "NODE_ENV=development electron .",
     "electron-dist": "electron-builder",
     "electron-pack": "electron-builder --dir",
     "docs": "typedoc --entryPoints src --out docs --tsconfig tsconfig.json"
@@ -89,8 +87,15 @@
       "target": "dmg",
       "icon": "build/icons/mac/icon.icns"
     },
+    "extraResources": [
+      {
+        "from": "../lyrata-python-app/build_py/${platform}",
+        "to": "backend",
+        "filter": ["**/*"]
+      }
+    ],
     "linux": {
-      "target": "AppImage",
+      "target": ["AppImage", "deb"],
       "icon": "build/icons/png"
     }
   }

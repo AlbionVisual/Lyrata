@@ -14,6 +14,7 @@
 /build/*
 !/build/electron.js
 !/build/preload.js
+!/build/icons/
 
 # misc
 .DS_Store

@@ -1,9 +1,11 @@
 from TextToDBParsers import analise_document, read_file
 from flask import Flask, Response, request, jsonify, g
-from DataBaseAPI import db_api
 from AiTextProcessing import TextAnaliser, MODELS
+from huggingface_hub import constants
+from DataBaseAPI import db_api
 from flask_cors import CORS
 import threading
+import argparse
 import atexit
 import queue
 import time
@@ -28,12 +30,20 @@ model = TextAnaliser()
 app = Flask(__name__)
 CORS(app) # Инициализируем CORS для всего приложения. По умолчанию разрешает все источники.
 
-PATH_TO_SETTINGS = "../settings.json"
-PATH_TO_DATABASE = "./data.db"
+# --- Настройки по умолчанию ---
+DEFAULT_PORT = 5000
+# Используем относительные пути для настроек, если они не заданы
+# В production (после PyInstaller) os.getcwd() будет указывать на временную папку, 
+# но для Electron нам нужны пути, которые мы передадим.
+DEFAULT_SETTINGS_PATH = 'settings.json'
+DEFAULT_DB_PATH = 'data.db'
+# -----------------------------
+app_config = {}
 
 def get_db():
+    global app_config
     if 'db' not in g:
-        g.db = db_api(PATH_TO_DATABASE)
+        g.db = db_api(app_config['db_path'])
     return g.db
 
 @app.teardown_request
@@ -41,21 +51,23 @@ def close_connection(exception):
     g.pop('db', None)
  
 def save_settings_json():
+    global app_config
     print(settings)
     try:
         with settings_lock:
-            os.makedirs(os.path.dirname(PATH_TO_SETTINGS), exist_ok=True)
-            with open(PATH_TO_SETTINGS, 'w', encoding='utf-8') as f:
+            os.makedirs(os.path.dirname(app_config['settings_path']), exist_ok=True)
+            with open(app_config['settings_path'], 'w', encoding='utf-8') as f:
                 json.dump(settings, f, indent=4, ensure_ascii=False)
-            print(f"Настройки успешно сохранены в {PATH_TO_SETTINGS}")
+            print(f"Настройки успешно сохранены в {app_config['settings_path']}")
     except IOError as e:
-        print(f"Ошибка при сохранении настроек в {PATH_TO_SETTINGS}: {e}")
+        print(f"Ошибка при сохранении настроек в {app_config['settings_path']}: {e}")
 
-def load_settings_json() -> dict:
+def load_settings_json():
     global settings
+    global app_config
     with settings_lock:
         try:
-            with open(PATH_TO_SETTINGS, 'r', encoding='utf-8') as f:
+            with open(app_config['settings_path'], 'r', encoding='utf-8') as f:
                 settings = {**settings, **json.load(f)}
         except json.JSONDecodeError as e:
             print("json decoder error")
@@ -231,9 +243,42 @@ def stop_ai():
     return jsonify({"status":"success"}), 200
 
 if __name__ == '__main__':
-    # Запуск Flask-приложения в режиме отладки.
+    
+    parser = argparse.ArgumentParser(description='Lyrata Python Backend Server.')
+    
+    # 1. Порт
+    parser.add_argument('--port', type=int, default=DEFAULT_PORT,
+                        help=f'Port number for the Flask server (default: {DEFAULT_PORT})')
+    
+    # 2. Путь сохранения настроек
+    parser.add_argument('--settings-path', type=str, default=DEFAULT_SETTINGS_PATH,
+                        help='Absolute path to the settings file.')
+    
+    parser.add_argument('--db-path', type=str, default=DEFAULT_DB_PATH,
+                        help='Absolute path to the database or data storage directory.')
+
+    parser.add_argument('--hf-cache-path', type=str, default=None,
+                        help='Absolute path to the Hugging Face model cache directory.')
+    
+    args = parser.parse_args()
+    
+    # Сохраняем аргументы в глобальной конфигурации
+    app_config['port'] = args.port
+    app_config['settings_path'] = args.settings_path
+    app_config['db_path'] = args.db_path
+    # if args['db_path'] == DEFAULT_DB_PATH:
+    #     i = -1
+    #     while len(app_config['settings_path']) > -i - 1 and app_config['settings_path'][i] not in "/\\": i -= 1
+    #     app_config['db_path'] = app_config['settings_path'][:i + 1] + DEFAULT_DB_PATH
+
+    if args.hf_cache_path:
+        os.environ[constants.HF_HUB_CACHE] = args.hf_cache_path
+        # print(f"Hugging Face cache set to: {args.hf_cache_path}")
+        
     load_settings_json()
     if os.environ.get("WERKZEUG_RUN_MAIN") == "true":
         atexit.register(save_settings_json)
 
-    app.run(debug=True, port=5000)
+    # Запуск Flask
+    # host='127.0.0.1' гарантирует, что сервер доступен только локально
+    app.run(host='127.0.0.1', port=args.port, debug=True)
